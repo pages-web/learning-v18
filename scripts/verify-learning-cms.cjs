@@ -1,18 +1,8 @@
 require('./ts-loader.cjs');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { print } = require('graphql');
 const { fetchLearningPosts } = require('../src/lib/learning-api.ts');
 const { parseLearningPosts, learningCount } = require('../src/lib/learning-content.ts');
-const cfg = fs.readFileSync('next.config.mjs', 'utf8');
-const endpoint = process.env.GRAPHQL_URL || cfg.match(/NEXT_PUBLIC_ERXES_ENDPOINT: "([^"]+)/)[1];
-const token = process.env.ERXES_APP_TOKEN || cfg.match(/NEXT_PUBLIC_ERXES_APP_TOKEN: "([^"]+)/)[1];
-const client = { query: async ({query, variables}) => {
-  const response = await fetch(endpoint, {method:'POST',headers:{'content-type':'application/json','x-app-token':token},body:JSON.stringify({query:print(query),variables}),signal:AbortSignal.timeout(60000)});
-  const result = await response.json();
-  if(!response.ok || result.errors) throw new Error(JSON.stringify(result.errors));
-  return result;
-}};
 
 async function main() {
   const totals = {flashcards:0, quizzes:0};
@@ -20,7 +10,7 @@ async function main() {
     for (const file of fs.readdirSync('src/data/'+kind).filter(file=>file.endsWith('.json'))) {
       const stem=file.slice(0,-5), match=stem.match(/-(mn|en|ko|ja)$/), locale=match?match[1]:'mn',subject=match?stem.slice(0,-3):stem;
       const original=JSON.parse(fs.readFileSync('src/data/'+kind+'/'+file,'utf8'));
-      const posts=await fetchLearningPosts(client,kind,subject,locale);
+      const posts=await fetchLearningPosts(kind,subject,locale);
       const data=parseLearningPosts(posts,kind);
       const source=Array.isArray(original)?original:original.topics.flatMap(topic=>topic.cards||topic.questions);
       const imported=kind==='flashcards'?[...data.cards,...data.topics.flatMap(topic=>topic.cards)]:[...data.questions,...data.quizTopics.flatMap(topic=>topic.questions)];

@@ -3,6 +3,14 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { parseLearningPosts, learningText, learningCount } = require('../src/lib/learning-content.ts');
 const { fetchLearningPosts } = require('../src/lib/learning-api.ts');
+const { normalizePost } = require('../src/lib/content-api.ts');
+
+test('long imported titles retain full questions without hiding later title edits', () => {
+  const full = 'Question '.repeat(150);
+  const p = {id:'long',websiteId:'learning',title:full.slice(0,997)+'...',customFieldsData:[{field:'migration__fullTitle',value:full}]};
+  assert.equal(normalizePost(p).title,full);
+  assert.equal(normalizePost({...p,title:'Question'}).title,'Question');
+});
 
 const post = (id, fields = {}, overrides = {}) => ({
   _id: id, status: 'published', title: 'Question ' + id, content: '<p>Answer &lt; 2<br />Second line</p>',
@@ -26,13 +34,24 @@ test('choice labels and fill-in answers retain scoring semantics', () => {
   assert.equal(data.questions[1].correct,'12.5');
   assert.throws(()=>parseLearningPosts([post('bad',{'question-type':'multiple-choice',correct:'z','option-a':'A','option-b':'B'})],'quizzes'),/correct answer invalid/);
 });
-test('pagination reads every page and refuses repeated cursors or duplicates', async () => {
-  const seen = [];
-  const client = { query: async ({variables}) => { seen.push(variables.cursor); return {data:{cpPostList: variables.cursor ? { posts:[post('b')],pageInfo:{hasNextPage:false} } : { posts:[post('a')],pageInfo:{hasNextPage:true,endCursor:'next'} }}}; } };
-  assert.equal((await fetchLearningPosts(client,'flashcards','economics','mn')).length,2);
-  assert.deepEqual(seen,[undefined,'next']);
-  const stuck = {query:async()=>({data:{cpPostList:{posts:[post('a')],pageInfo:{hasNextPage:true,endCursor:'same'}}}})};
-  await assert.rejects(()=>fetchLearningPosts(stuck,'flashcards','economics','mn'),/pagination did not advance/);
+test('REST pagination renews expired sessions and rejects duplicate or empty pages', async () => {
+  const originalFetch = global.fetch;
+  const seen = []; let tokens = 0, expired = false, mode = 'normal';
+  global.fetch = async (url) => {
+    if (url.includes('/portal-auth/token')) { tokens++; return Response.json({accessToken:'test-token',expiresIn:900,portalId:'7R2cBmZfHdwtdbrgv'}); }
+    const page = Number(new URL(url).searchParams.get('page'));
+    if (!expired) { expired = true; return new Response('', {status:401}); }
+    seen.push(page);
+    const item = id => ({...post(id),id,websiteId:'learning'});
+    if (mode === 'empty') return Response.json({posts:[],totalCount:2});
+    return Response.json({posts:[item(mode === 'duplicate' ? 'a' : page === 1 ? 'a' : 'b')],totalCount:2});
+  };
+  try {
+    assert.equal((await fetchLearningPosts('flashcards','economics','mn')).length,2);
+    assert.deepEqual(seen,[1,2]); assert.equal(tokens,2);
+    mode='duplicate'; await assert.rejects(()=>fetchLearningPosts('flashcards','economics','mn'),/duplicate/);
+    mode='empty'; await assert.rejects(()=>fetchLearningPosts('flashcards','economics','mn'),/pagination did not advance/);
+  } finally { global.fetch = originalFetch; }
 });
 
 test('legacy fill-in rows turn their single marked answer into a blank without inventing answers', () => {

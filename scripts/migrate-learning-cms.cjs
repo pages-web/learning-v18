@@ -1,5 +1,8 @@
 ﻿// One-time, resumable import. Reuses the project's GraphQL operations.
 const fs = require('node:fs');
+if (require('../src/data/learning-cms.json').version >= 2) {
+  throw new Error('This legacy importer targets erxes 3.0. The learning site has migrated to 4.0; see CMS.md.');
+}
 const path = require('node:path');
 const ts = require('typescript');
 const { print } = require('graphql');

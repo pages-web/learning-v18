@@ -1,6 +1,5 @@
 import { readFile } from "fs/promises";
 import { join } from "path";
-import { getStaticApolloClient } from "@/lib/apollo/static-client";
 import { fetchLearningCount } from "@/lib/learning-api";
 
 export type SubjectCounts = {
@@ -17,10 +16,9 @@ export async function getSubjectCounts(
 
   for (const slug of subjects) {
     try {
-      const client = getStaticApolloClient();
       const [flashcards, quizzes] = await Promise.all([
-        fetchLearningCount(client, "flashcards", slug, locale),
-        fetchLearningCount(client, "quizzes", slug, locale),
+        fetchLearningCount("flashcards", slug, locale),
+        fetchLearningCount("quizzes", slug, locale),
       ]);
       result[slug] = { flashcards, quizzes };
       continue;

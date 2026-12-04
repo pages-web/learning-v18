@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { getApolloClient } from "@/lib/apollo/client";
 import { fetchLearningPosts } from "@/lib/learning-api";
 import { learningCount, parseLearningPosts, type LearningKind, type LearningData } from "@/lib/learning-content";
 import FlashcardDeck from "@/components/flashcards/FlashcardDeck";
@@ -20,7 +19,7 @@ export default function LearningDeck({ kind, subject, subjectName, initial }: {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    fetchLearningPosts(getApolloClient(), kind, subject, locale).then(posts => {
+    fetchLearningPosts(kind, subject, locale).then(posts => {
       const data = parseLearningPosts(posts, kind);
       if (!cancelled) {
         setFailed(false);
